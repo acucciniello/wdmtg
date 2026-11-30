@@ -38,8 +38,8 @@ export class Store {
     this._upsert = this.db.prepare(
       `INSERT INTO segments (source, device, start, end, app, bundle, title, url, idle, bucket, ext_id)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(ext_id) DO UPDATE SET start = excluded.start, end = excluded.end, app = excluded.app,
-         title = excluded.title, bucket = excluded.bucket`
+       ON CONFLICT(ext_id) DO UPDATE SET source = excluded.source, device = excluded.device,
+         start = excluded.start, end = excluded.end, app = excluded.app, title = excluded.title, bucket = excluded.bucket`
     );
     this._setEnd = this.db.prepare('UPDATE segments SET end = ? WHERE id = ?');
     this._range = this.db.prepare(

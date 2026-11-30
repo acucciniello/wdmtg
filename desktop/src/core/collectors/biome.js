@@ -1,4 +1,4 @@
-// iPhone and iPad app usage. Apple does not let an iPhone app read this, but
+// iPhone, iPad and other-Mac app usage. Apple does not let an iPhone app read this, but
 // with Screen Time > "Share Across Devices" on, every device syncs its
 // app-in-focus stream to this Mac through iCloud:
 //   ~/Library/Biome/streams/restricted/App.InFocus/remote/<device-id>/<segment files>
@@ -92,19 +92,23 @@ function readSegment(file) {
   return out;
 }
 
-function deviceNames(library) {
-  const names = new Map();
+/** Every device signed in to your Apple Account that syncs with this Mac: id -> { name, platform }. */
+function devicePeers(library) {
+  const peers = new Map();
   try {
     withCopy(path.join(library, SYNC_DB), (db) => {
-      for (const row of db.prepare('SELECT device_identifier AS id, name FROM DevicePeer').all()) {
-        if (row.name) names.set(row.id, row.name);
+      for (const row of db.prepare('SELECT device_identifier AS id, name, platform FROM DevicePeer').all()) {
+        peers.set(row.id, { name: row.name || null, platform: row.platform ?? null });
       }
     });
   } catch {
-    // names are optional
+    // optional: without it every synced device is treated as an iPhone
   }
-  return names;
+  return peers;
 }
+
+const PLATFORM_IOS = 2; // iPhone and iPad
+const PLATFORM_MAC = 4; // another Mac of yours; anything else (Apple TV, ...) is skipped
 
 /**
  * Import every remote device's usage into the store.
@@ -119,10 +123,14 @@ export function importBiome(store, { library = path.join(os.homedir(), 'Library'
     const reason = err.code === 'ENOENT' ? 'not-found' : err.code === 'EPERM' || err.code === 'EACCES' ? 'no-access' : 'error';
     return { ok: false, reason, devices: [], imported: 0 };
   }
-  const names = deviceNames(library);
+  const peers = devicePeers(library);
   const devices = [];
   let imported = 0;
   for (const dir of dirs) {
+    const peer = peers.get(dir.name);
+    const platform = peer?.platform ?? PLATFORM_IOS;
+    if (platform !== PLATFORM_IOS && platform !== PLATFORM_MAC) continue;
+    const otherMac = platform === PLATFORM_MAC;
     const full = path.join(root, dir.name);
     let files;
     try {
@@ -135,11 +143,12 @@ export function importBiome(store, { library = path.join(os.homedir(), 'Library'
       const st = fs.statSync(path.join(full, f));
       return `${f}:${st.size}:${Math.round(st.mtimeMs)}`;
     }).join('|');
-    const stateKey = 'biome:' + dir.name;
-    const name = names.get(dir.name) || 'iPhone';
+    const stateKey = 'biome2:' + dir.name;
+    const name = peer?.name || (otherMac ? 'Other Mac' : 'iPhone');
+    const kind = otherMac ? 'mac' : 'iphone';
     const prev = store.get(stateKey);
     if (prev?.signature === signature) {
-      devices.push({ id: dir.name, name, intervals: prev.intervals });
+      devices.push({ id: dir.name, name, kind, intervals: prev.intervals });
       continue;
     }
     let open = null;
@@ -151,7 +160,8 @@ export function importBiome(store, { library = path.join(os.homedir(), 'Library'
         // Anything longer than 6 hours is a missed "lost focus" event, not real use.
         if (iv.end - iv.start > 6 * 3600) continue;
         rows.push({
-          source: 'iphone',
+          // Another Mac only reports which app was in front, like this Mac's own history.
+          source: otherMac ? 'mac-history' : 'iphone',
           device: name,
           start: appleToMs(iv.start),
           end: appleToMs(iv.end),
@@ -163,7 +173,7 @@ export function importBiome(store, { library = path.join(os.homedir(), 'Library'
     }
     imported += store.upsertMany(rows);
     store.set(stateKey, { signature, intervals: rows.length });
-    devices.push({ id: dir.name, name, intervals: rows.length });
+    devices.push({ id: dir.name, name, kind, intervals: rows.length });
   }
   return { ok: true, devices, imported };
 }
