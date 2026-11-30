@@ -87,9 +87,27 @@ jobs:
         run: swift test
       - name: Build the app for the iPhone simulator
         run: |
-          xcodebuild -project WDMTG.xcodeproj -target WDMTG -configuration Debug -sdk iphonesimulator build | tail -5
-          test -d build/Debug-iphonesimulator/WDMTG.app
-          plutil -p build/Debug-iphonesimulator/WDMTG.app/Info.plist | grep -E 'wdmtg|NSAllowsLocalNetworking|NSMotionUsage|NSLocalNetwork|CFBundleIdentifier'
+          xcodebuild -list -project WDMTG.xcodeproj
+          xcodebuild -project WDMTG.xcodeproj -scheme WDMTG -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/dd build | tail -5
+          test -d build/dd/Build/Products/Debug-iphonesimulator/WDMTG.app
+          plutil -p build/dd/Build/Products/Debug-iphonesimulator/WDMTG.app/Info.plist | grep -E 'wdmtg|NSAllowsLocalNetworking|NSMotionUsage|NSLocalNetwork|CFBundleIdentifier'
+      - name: Build the app for a real iPhone (unsigned, proves it compiles for the device)
+        run: |
+          xcodebuild -project WDMTG.xcodeproj -scheme WDMTG -configuration Debug \
+            -destination 'generic/platform=iOS' -derivedDataPath build/dd-device \
+            CODE_SIGNING_ALLOWED=NO PRODUCT_BUNDLE_IDENTIFIER=app.wdmtg.ios.abcde12345 build | tail -5
+          test -d build/dd-device/Build/Products/Debug-iphoneos/WDMTG.app
+      - name: Check the installer script explains itself when nothing is set up
+        run: |
+          set +e
+          ./install.sh --check > no-team.txt 2>&1; echo "exit $?" >> no-team.txt
+          ./install.sh --check ABCDE12345 > no-phone.txt 2>&1; echo "exit $?" >> no-phone.txt
+          set -e
+          cat no-team.txt no-phone.txt
+          grep -q "Could not find an Apple team" no-team.txt
+          grep -q "using team ABCDE12345" no-phone.txt
+          grep -q "No iPhone found" no-phone.txt
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -103,7 +121,7 @@ jobs:
           print(devs[-1]['udid'])")
           xcrun simctl boot "$UDID"
           xcrun simctl bootstatus "$UDID" -b
-          xcrun simctl install "$UDID" build/Debug-iphonesimulator/WDMTG.app
+          xcrun simctl install "$UDID" build/dd/Build/Products/Debug-iphonesimulator/WDMTG.app
           mkdir -p shots
           export SIMCTL_CHILD_WDMTG_PAIR="wdmtg://pair?host=127.0.0.1&port=48555&token=ci"
           export SIMCTL_CHILD_WDMTG_DAYS_AGO=1

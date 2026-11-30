@@ -54,11 +54,21 @@ In the Mac app go to **Setup > Your phone** and point your iPhone camera at the 
 
 The iPhone app adds drive tracking and one-tap logging of off-screen time. It is not on the App Store, so you install it from your Mac:
 
-1. Install Xcode from the Mac App Store.
-2. Download this repo and open `ios/WDMTG.xcodeproj`.
-3. Click **WDMTG** in the left sidebar > **Signing & Capabilities** > pick your Apple Account as the Team.
-4. Plug in your iPhone, pick it at the top of the window, press **Run**.
+1. Install Xcode from the Mac App Store and open it once.
+2. In Xcode go to **Settings > Accounts**, click **+**, and sign in with your Apple Account.
+3. Plug your iPhone into the Mac, unlock it, and tap **Trust** if it asks.
+4. Open Terminal and paste:
+
+   ```bash
+   git clone https://github.com/acucciniello/wdmtg.git ~/wdmtg
+   ~/wdmtg/ios/install.sh
+   ```
+
 5. On the phone, scan the code from **Setup > Your phone** on the Mac. On the page that opens, tap **Setup > Connect the iPhone app**.
+
+The script finds your Apple team and your phone, builds the app, and installs it. If something is missing it tells you what. The first time, the iPhone may ask you to turn on **Developer Mode** (Settings > Privacy & Security); do that, restart the phone, and run the script again.
+
+Prefer clicking? Open `ios/WDMTG.xcodeproj`, pick your team under **Signing & Capabilities**, choose your iPhone at the top, press **Run**.
 
 With a free Apple Account the app stops opening after 7 days and you press Run again. A paid developer account ($99/year) makes it last a year.
 
