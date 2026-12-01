@@ -90,6 +90,12 @@ export class Store {
     this.db.prepare('DELETE FROM segments WHERE id = ?').run(id);
   }
 
+  /** Remove imported rows whose dedupe key starts with `prefix`. */
+  removeByExtPrefix(prefix) {
+    const like = prefix.replace(/[\\%_]/g, (c) => '\\' + c) + '%';
+    return Number(this.db.prepare("DELETE FROM segments WHERE ext_id LIKE ? ESCAPE '\\'").run(like).changes);
+  }
+
   /** Remove labels the user put on a stretch of time (only those fully inside it). */
   removeManual(from, to) {
     return Number(

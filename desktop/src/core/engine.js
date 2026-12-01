@@ -2,6 +2,8 @@
 // imports of iPhone usage and call history. Used by the Electron app and by
 // the plain-Node dev server.
 import os from 'node:os';
+import { summarizeWeek, fmt } from './insights.js';
+import { dateString } from './timeline.js';
 import { Tracker } from './tracker.js';
 import { isPassive } from './rules.js';
 import { importBiome } from './collectors/biome.js';
@@ -135,6 +137,62 @@ export class Engine {
     store.upsertMany(rows);
     store.set('phone_app', { device, at: Date.now(), rows: rows.length });
     return { ok: true, received: rows.length };
+  }
+
+  /**
+   * A plain-text report for troubleshooting. It has counts, dates, device names,
+   * the most used apps and sites, and labels the user typed. No window titles, no
+   * page addresses, no caller names or numbers.
+   */
+  diagnostics() {
+    const { store } = this;
+    const day = (ms) => (ms ? new Date(ms).toISOString().slice(0, 16).replace('T', ' ') + 'Z' : '-');
+    const s = this.status();
+    const lines = [];
+    lines.push(`WDMTG ${this.version} on ${process.platform} ${os.release()} ${process.arch}, ${new Date().toISOString()}`);
+    lines.push(`Tracking: ${s.tracking.on ? 'on' : 'off'}${s.paused ? ' (paused)' : ''}, page titles: ${s.tracking.titles}, error: ${s.tracking.error || 'none'}`);
+    lines.push('', 'Stored time, by source:');
+    for (const r of store.db.prepare('SELECT source, COUNT(*) AS n, MIN(start) AS a, MAX(end) AS b, SUM(end - start) AS ms, SUM(idle) AS idle FROM segments GROUP BY source ORDER BY source').all()) {
+      lines.push(`  ${r.source.padEnd(12)} ${String(r.n).padStart(7)} rows  ${fmt(r.ms).padStart(9)}  ${day(r.a)} to ${day(r.b)}${r.source === 'mac' ? `  (${r.idle} idle rows)` : ''}`);
+    }
+    const ip = this.sources.iphone;
+    lines.push('', `Screen Time folders from other devices: ${ip ? (ip.ok ? `ok, device list readable: ${ip.listReadable}` : `not working (${ip.reason}${ip.detail ? ': ' + ip.detail : ''})`) : 'not checked yet'}`);
+    const top = store.db.prepare("SELECT COALESCE(app, bundle) AS app, SUM(end - start) AS ms FROM segments WHERE ext_id LIKE ? GROUP BY bundle ORDER BY ms DESC LIMIT 4");
+    for (const d of ip?.devices || []) {
+      const apps = top.all(`biome:${d.id}:%`).map((a) => `${a.app} ${fmt(a.ms)}`).join(', ');
+      lines.push(`  ${d.id.slice(0, 8)}  ${d.kind.padEnd(6)} platform=${d.platform ?? '?'} model=${d.model || '?'} name=${JSON.stringify(d.name)} files=${d.files} intervals=${d.intervals}  ${day(d.first)} to ${day(d.last)}`);
+      if (apps) lines.push(`            top: ${apps}`);
+    }
+    for (const d of ip?.skipped || []) {
+      lines.push(`  ${d.id.slice(0, 8)}  SKIPPED platform=${d.platform ?? '?'} model=${d.model || '?'} in device list: ${d.known} files=${d.files}`);
+    }
+    const c = this.sources.calls;
+    lines.push('', `Calls: ${c ? (c.ok ? `ok, ${c.imported} imported, ${c.named} with a name or number, ${c.unnamed} unknown, key unlocked: ${c.hasKey}, contacts loaded: ${c.contacts}` : `not working (${c.reason}${c.detail ? ': ' + c.detail : ''})`) : 'not checked yet'}`);
+    for (const r of store.db.prepare("SELECT COALESCE(app, 'Call') AS app, COUNT(*) AS n, SUM(end - start) AS ms FROM segments WHERE source = 'call' GROUP BY app ORDER BY n DESC").all()) {
+      lines.push(`  ${r.app}: ${r.n} calls, ${fmt(r.ms)}`);
+    }
+    const calls = store.db.prepare("SELECT title FROM segments WHERE source = 'call'").all();
+    const shape = { 'saved contact name': 0, 'phone number': 0, 'email address': 0, unknown: 0 };
+    for (const { title } of calls) {
+      if (!title || title === 'Unknown caller') shape.unknown++;
+      else if (title.includes('@')) shape['email address']++;
+      else if (/^[\d\s()+\-.]+$/.test(title)) shape['phone number']++;
+      else shape['saved contact name']++;
+    }
+    lines.push(`  shown as: ${Object.entries(shape).map(([k, v]) => `${v} ${k}`).join(', ')}`);
+    const h = this.sources.history;
+    lines.push('', `This Mac's earlier history: ${h ? (h.ok ? `ok, ${h.imported} rows` : `not working (${h.reason}${h.detail ? ': ' + h.detail : ''})`) : store.get('history_imported') ? 'imported earlier' : 'not checked yet'}`);
+    lines.push(`iPhone app: ${s.phoneApp ? `${JSON.stringify(s.phoneApp.device)} synced ${day(s.phoneApp.at)}, ${s.phoneApp.rows} rows in the last sync` : 'never synced'}`);
+    try {
+      const w = summarizeWeek(store, dateString(Date.now()));
+      lines.push('', `Last 7 days (${w.daysTracked} with data): ${['money', 'busy', 'life', 'lost', 'mixed', 'unsorted', 'away', 'sleep', 'untracked'].map((b) => `${b} ${fmt(w.totals[b])}`).join(', ')}`);
+      lines.push(`  laptop in use ${fmt(w.devices.mac.activeMs)}, open but idle ${fmt(w.devices.mac.openIdleMs)}, iPhone ${fmt(w.devices.iphone.activeMs)} over ${w.devices.iphone.pickups} pickups, calls ${fmt(w.devices.calls.ms)} over ${w.devices.calls.count}`);
+      lines.push(`  top: ${w.top.slice(0, 12).map((t) => `${t.kind === 'person' ? '(a caller)' : t.name} [${t.bucket}, ${t.devices.join('+')}] ${fmt(t.ms)}`).join('; ')}`);
+      lines.push(`  not sorted yet: ${w.unsorted.length} things`);
+    } catch (err) {
+      lines.push('', `Weekly summary failed: ${err.message}`);
+    }
+    return lines.join('\n');
   }
 
   status() {

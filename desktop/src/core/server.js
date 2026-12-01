@@ -106,6 +106,7 @@ export function createServer({ engine, uiDir, port = 48321, actions = {}, now = 
         qr: url ? await QRCode.toString(url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' }) : null,
       };
     },
+    'GET /api/diagnostics': () => ({ text: engine.diagnostics() }),
     'POST /api/action': async (q, body) => {
       const fn = actions[body.name];
       if (!fn) throw Object.assign(new Error('unknown action'), { status: 404 });

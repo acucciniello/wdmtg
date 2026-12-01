@@ -68,7 +68,7 @@ test('importBiome: reads a device folder into iPhone segments and is safe to rep
 
   importBiome(store, { library: lib });
   fs.appendFileSync(path.join(dir, 'tombstone'), 'x');
-  store.set('biome2:DEVICE-1', null); // force a full re-read
+  store.set('biome3:DEVICE-1', null); // force a full re-read
   importBiome(store, { library: lib });
   assert.equal(store.count('iphone'), 3, 'no duplicates');
   fs.rmSync(lib, { recursive: true });
@@ -79,24 +79,61 @@ test('importBiome: explains itself when the data is not there', () => {
   assert.deepEqual([res.ok, res.reason], [false, 'not-found']);
 });
 
-test('importBiome: two iPhones are both phones, another Mac is a Mac, an Apple TV is skipped', () => {
+function library(devices, { peers = null, models = null } = {}) {
   const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'wdmtg-lib-'));
   const stream = path.join(lib, 'Biome/streams/restricted/App.InFocus/remote');
-  for (const id of ['PHONE-A', 'PHONE-B', 'MAC-2', 'TV']) {
+  for (const id of devices) {
     fs.mkdirSync(path.join(stream, id), { recursive: true });
     fs.writeFileSync(path.join(stream, id, '700000000000000'), writeSegbV2(records.slice(0, 3)));
   }
-  fs.mkdirSync(path.join(lib, 'Biome/sync'), { recursive: true });
-  const db = new DatabaseSync(path.join(lib, 'Biome/sync/sync.db'));
-  db.exec(`CREATE TABLE DevicePeer (device_identifier TEXT, ids_device_identifier TEXT, name TEXT, platform INTEGER);
-           INSERT INTO DevicePeer VALUES ('PHONE-A', 'x', 'Personal iPhone', 2), ('PHONE-B', 'y', 'Work iPhone', 2),
-                                         ('MAC-2', 'z', 'Mac mini', 4), ('TV', 'w', 'Living Room', 5);`);
-  db.close();
+  if (peers) {
+    fs.mkdirSync(path.join(lib, 'Biome/sync'), { recursive: true });
+    const db = new DatabaseSync(path.join(lib, 'Biome/sync/sync.db'));
+    db.exec('CREATE TABLE DevicePeer (device_identifier TEXT, ids_device_identifier TEXT, name TEXT, platform INTEGER)');
+    const ins = db.prepare('INSERT INTO DevicePeer VALUES (?, ?, ?, ?)');
+    for (const [id, name, platform] of peers) ins.run(id, 'ids-' + id, name, platform);
+    db.close();
+  }
+  if (models) {
+    fs.mkdirSync(path.join(lib, 'Application Support/Knowledge'), { recursive: true });
+    const db = new DatabaseSync(path.join(lib, 'Application Support/Knowledge/knowledgeC.db'));
+    db.exec('CREATE TABLE ZSYNCPEER (Z_PK INTEGER PRIMARY KEY, ZRAPPORTID TEXT, ZMODEL TEXT)');
+    const ins = db.prepare('INSERT INTO ZSYNCPEER (ZRAPPORTID, ZMODEL) VALUES (?, ?)');
+    for (const [id, model] of Object.entries(models)) ins.run('ids-' + id, model);
+    db.close();
+  }
+  return lib;
+}
 
+test('importBiome: only real iPhones, iPads and Macs count; watches, TVs and unknown folders are left out', () => {
+  const lib = library(['PHONE-A', 'PHONE-B', 'IPAD', 'MAC-2', 'TV', 'WATCH', 'OLD-PHONE-GONE'], {
+    peers: [['PHONE-A', 'Personal iPhone', 2], ['PHONE-B', null, 2], ['IPAD', null, 2], ['MAC-2', null, 4], ['TV', 'Living Room', 5], ['WATCH', null, 2]],
+    models: { 'PHONE-A': 'iPhone17,1', IPAD: 'iPad14,3', 'MAC-2': 'Mac15,6', WATCH: 'Watch7,2' },
+  });
+  const store = new Store();
+  // An earlier version imported the watch as if it were a phone: that must be cleaned up.
+  store.upsert({ source: 'iphone', start: 1, end: 2, bundle: 'x', extId: 'biome:WATCH:1:x' });
+  const res = importBiome(store, { library: lib });
+  assert.equal(res.listReadable, true);
+  assert.deepEqual(res.devices.map((d) => [d.id, d.kind, d.name]).sort(), [
+    ['IPAD', 'ipad', 'iPad'], ['MAC-2', 'mac', 'Other Mac'], ['PHONE-A', 'iphone', 'Personal iPhone'], ['PHONE-B', 'iphone', 'iPhone'],
+  ]);
+  assert.deepEqual(res.skipped.map((d) => [d.id, d.known]).sort(), [['OLD-PHONE-GONE', false], ['TV', true], ['WATCH', true]]);
+  const segs = store.range(0, Number.MAX_SAFE_INTEGER);
+  assert.deepEqual(segs.map((x) => [x.source, x.device]).sort(), [['iphone', 'Personal iPhone'], ['iphone', 'iPad'], ['iphone', 'iPhone'], ['mac-history', 'Other Mac']].sort());
+  assert.ok(res.devices.every((d) => d.first && d.last && d.last > d.first));
+  // Second run: nothing changed, same answer, no duplicates.
+  const again = importBiome(store, { library: lib });
+  assert.equal(again.devices.length, 4);
+  assert.equal(store.range(0, Number.MAX_SAFE_INTEGER).length, 4);
+  fs.rmSync(lib, { recursive: true });
+});
+
+test('importBiome: if the device list matches none of the folders, keep the data instead of dropping it', () => {
+  const lib = library(['A', 'B'], { peers: [['SOMETHING-ELSE', null, 2]] });
   const store = new Store();
   const res = importBiome(store, { library: lib });
-  assert.deepEqual(res.devices.map((d) => [d.name, d.kind]).sort(), [['Mac mini', 'mac'], ['Personal iPhone', 'iphone'], ['Work iPhone', 'iphone']]);
-  const segs = store.range(0, Number.MAX_SAFE_INTEGER);
-  assert.deepEqual(segs.map((x) => [x.source, x.device]).sort(), [['iphone', 'Personal iPhone'], ['iphone', 'Work iPhone'], ['mac-history', 'Mac mini']]);
+  assert.equal(res.devices.length, 2);
+  assert.equal(store.count('iphone'), 2);
   fs.rmSync(lib, { recursive: true });
 });

@@ -184,6 +184,7 @@ h2 small { font: 400 14px var(--sans); color: var(--ink-3); margin-left: 8px; le
 .btn.quiet { background: var(--line); color: var(--ink); }
 .qr { width: 200px; max-width: 60vw; background: #fff; padding: 10px; border-radius: 12px; margin-top: 12px; }
 .qr svg { display: block; width: 100%; height: auto; }
+textarea { display: block; width: 100%; margin-top: 10px; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; color: var(--ink); background: var(--page); border: 1.5px solid var(--line); border-radius: 10px; padding: 10px; white-space: pre; }
 code { font: 13px ui-monospace, Menlo, Consolas, monospace; background: var(--page); padding: 2px 6px; border-radius: 6px; word-break: break-all; }
 
 /* ---------- tooltip ---------- */

@@ -354,8 +354,12 @@ async function viewSetup() {
 
     const ip = s.iphone;
     const ipOk = ip?.ok && ip.devices?.some((d) => d.intervals > 0);
+    // Only devices that sent something in the last two weeks; old phones linger in Apple's list for a long time.
+    const recent = (ip?.devices || []).filter((d) => d.intervals > 0 && (!d.last || Date.now() - d.last < 14 * 24 * HOUR));
+    const count = (kind, one, many) => { const n = recent.filter((d) => (d.kind || 'iphone') === kind).length; return n ? `${n} ${n === 1 ? one : many}` : null; };
+    const sending = [count('iphone', 'iPhone', 'iPhones'), count('ipad', 'iPad', 'iPads'), count('mac', 'other Mac', 'other Macs')].filter(Boolean).join(', ');
     items.push(step(ipOk ? 'ok' : 'todo', 'iPhone app usage',
-      ipOk ? `Working. ${ip.devices.map((d) => d.name).join(', ')}. Latest data: ${ago(s.iphoneLatest)}.`
+      ipOk ? `Working. ${sending ? `Sending data: ${sending}` : 'Nothing new in the last two weeks'}. Latest: ${ago(s.iphoneLatest)}.`
         : need(ip) ? 'Needs Full Disk Access.' : ip?.ok ? 'Connected, but your iPhone has not shared anything yet.' : 'Not set up yet.',
       !ipOk && [
         h('p', null, 'Apple does not let any iPhone app see your other apps. But your iPhone can share its Screen Time with this Mac through iCloud, and I can read it here.'),
@@ -397,6 +401,16 @@ async function viewSetup() {
       items.push(step(s.autoLaunch ? 'ok' : 'todo', 'Start when you log in', s.autoLaunch ? 'On.' : 'Off. Tracking stops whenever the app is not running.',
         act(s.autoLaunch ? 'Turn off' : 'Turn on', 'autolaunch', { on: !s.autoLaunch }, s.autoLaunch)));
       items.push(step('off', 'Refresh', `Last checked iPhone and calls: ${ago(s.lastSync)}.`, act('Check now', 'sync', {}, true)));
+      const box = h('textarea', { readonly: true, rows: 12, hidden: true, 'aria-label': 'Details for troubleshooting' });
+      const copy = h('button', { class: 'btn quiet', onclick: async () => {
+        const { text } = await api('/api/diagnostics');
+        box.value = text;
+        box.hidden = false;
+        try { await navigator.clipboard.writeText(text); copy.textContent = 'Copied. Paste it wherever you are getting help'; } catch { box.select(); copy.textContent = 'Select all and copy the text below'; }
+      } }, 'Copy details');
+      items.push(step('off', 'Something look wrong?', null,
+        h('p', null, 'This copies a summary for troubleshooting: counts, dates, device names, the apps and sites you used most (like youtube.com), and labels you typed. No window titles, no page addresses, no caller names or numbers.'),
+        copy, box));
     }
   } else if (token) {
     const link = `wdmtg://pair?host=${location.hostname}&port=${location.port || 80}&token=${token}`;
@@ -460,7 +474,7 @@ for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('c
 document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
 setInterval(() => {
   // Keep today fresh, but never while you are typing or picking something.
-  const busy = state.open.size || state.pick || ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
+  const busy = state.open.size || state.pick || ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName) || document.querySelector('textarea:not([hidden])');
   if (!document.hidden && !busy && (state.view === 'today' || state.view === 'setup')) render();
 }, 60_000);
 render();

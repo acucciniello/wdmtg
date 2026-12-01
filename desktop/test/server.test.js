@@ -82,6 +82,10 @@ test('pairing info and desktop actions are only for this computer; other sites a
   assert.equal(pair.port, s.port);
   if (pair.url) assert.match(pair.qr, /<svg/);
   assert.deepEqual(await (await s.call('POST', '/api/action', { name: 'ping' })).json(), { pong: true });
+  const diag = (await (await s.call('GET', '/api/diagnostics')).json()).text;
+  assert.match(diag, /Stored time, by source:/);
+  assert.match(diag, /Last 7 days/);
+  assert.doesNotMatch(diag, /Mike Russo|Dana|555-0142|zillow\.com\/homes|undefined|NaN/, 'no caller names, numbers or addresses in the report');
   assert.equal((await s.call('POST', '/api/action', { name: 'nope' })).status, 404);
   assert.equal((await s.call('GET', '/api/day', null, { Origin: 'https://evil.example' })).status, 403);
   // DNS rebinding: a hostile site pointing its own name at this computer is refused.
