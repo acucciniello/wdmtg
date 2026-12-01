@@ -1,6 +1,6 @@
 // The desktop app. Sits in the menu bar / tray, tracks quietly, and shows the
 // dashboard in a window when you ask for it.
-import { app, BrowserWindow, Menu, Tray, nativeImage, powerMonitor, shell, systemPreferences } from 'electron';
+import { app, BrowserWindow, Menu, Tray, desktopCapturer, nativeImage, powerMonitor, shell, systemPreferences } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Store } from './core/store.js';
@@ -122,8 +122,12 @@ app.whenReady().then(async () => {
     engine,
     uiDir: path.join(here, 'ui'),
     actions: {
-      'open-settings': ({ pane }) => {
+      'open-settings': async ({ pane }) => {
         if (pane === 'accessibility' && isMac) systemPreferences.isTrustedAccessibilityClient(true); // adds us to the list
+        if (pane === 'screen' && isMac) {
+          // Asking once is what makes macOS put WDMTG in the Screen Recording list.
+          try { await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1, height: 1 } }); } catch { /* not allowed yet */ }
+        }
         if (PANES[pane]) shell.openExternal(PANES[pane]);
       },
       'connect-calls': async () => ({ ok: await engine.connectCalls() }),
@@ -134,6 +138,8 @@ app.whenReady().then(async () => {
         refreshTray();
       },
       sync: () => engine.sync(),
+      // macOS only applies a changed permission to a freshly started app.
+      restart: () => { quitting = true; app.relaunch(); app.quit(); },
     },
   });
   const port = await server.listen();

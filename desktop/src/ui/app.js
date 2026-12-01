@@ -344,9 +344,11 @@ async function viewSetup() {
     items.push(step(s.tracking.titles ? 'ok' : 'todo', 'See which page or document, not just which app',
       s.tracking.titles ? 'Working.' : 'Needs two permissions.',
       !s.tracking.titles && [
-        h('p', null, 'Without this I only know "Chrome", not "Zillow" or "YouTube". Turn on WDMTG in both lists, then quit and reopen the app.'),
+        h('p', null, 'Without this I only know "Chrome", not "Zillow" or "YouTube". Turn on WDMTG in both lists, then click Restart WDMTG. Closing the window is not enough: the app keeps running in the menu bar.'),
         onDesktop && act('Open Screen Recording', 'open-settings', { pane: 'screen' }),
         onDesktop && act('Open Accessibility', 'open-settings', { pane: 'accessibility' }),
+        onDesktop && act('Restart WDMTG', 'restart', {}, true),
+        h('p', null, 'Already on in both lists but still not working? The switches belong to an older copy of the app. In each list select WDMTG, click the minus button to remove it, then add it again.'),
       ],
       h('p', null, 'The first time you use each browser, macOS asks whether WDMTG may control it. Click Allow. That is how I read the address of the page you are on.')));
 
@@ -360,9 +362,10 @@ async function viewSetup() {
         h('ol', null,
           h('li', null, 'On your iPhone: Settings, Screen Time, turn on Share Across Devices.'),
           h('li', null, 'On this Mac: System Settings, Screen Time, turn on Share Across Devices (same Apple Account).'),
-          h('li', null, 'On this Mac: System Settings, Privacy & Security, Full Disk Access, turn on WDMTG. Then quit and reopen the app.'),
+          h('li', null, 'On this Mac: System Settings, Privacy & Security, Full Disk Access, turn on WDMTG. Then click Restart WDMTG.'),
           h('li', null, 'Give it up to an hour the first time. Apple syncs on its own schedule.')),
         onDesktop && act('Open Full Disk Access', 'open-settings', { pane: 'disk' }),
+        onDesktop && act('Restart WDMTG', 'restart', {}, true),
       ],
       ipOk && h('p', null, 'Apple syncs phone usage to the Mac every so often, so the phone can run an hour or two behind.')));
 

@@ -46,6 +46,21 @@ Some things cannot be one bucket. Safari on your iPhone could be a deal or a rab
 
 Once Full Disk Access is on, the app also pulls in whatever recent history Screen Time already holds for your iPhone and Mac, so the first report is not empty.
 
+## Better: build it on your own Mac (no warnings, permissions stick)
+
+The download above is not signed by a registered developer, so macOS warns about it and forgets its permissions every time you update. If you have Xcode and are signed in to it with your Apple Account, build the app on your Mac instead. It gets signed with your own identity, the same one every time:
+
+```bash
+git clone https://github.com/acucciniello/wdmtg.git ~/wdmtg
+~/wdmtg/desktop/install.sh
+```
+
+Turn the permissions on once in the Setup tab. From then on, one command updates the Mac app and, if your iPhone is plugged in, the iPhone app too:
+
+```bash
+~/wdmtg/update.sh
+```
+
 ## See it on your iPhone (takes 10 seconds)
 
 In the Mac app go to **Setup > Your phone** and point your iPhone camera at the code. The dashboard opens in Safari. Works whenever your phone is on the same Wi-Fi as your Mac.

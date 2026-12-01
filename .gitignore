@@ -10,3 +10,4 @@ ios/build/
 ios/.build/
 .swiftpm/
 *.xcuserstate
+.tools/

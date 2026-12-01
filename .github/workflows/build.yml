@@ -68,6 +68,38 @@ jobs:
           assert s['tracking']['error'] is None, 'the window sampler failed: ' + str(s['tracking'])
           print('Frontmost app seen by the tracker:', s['tracking']['app'])
           "
+      - name: Check the build-on-your-Mac installer keeps the same signature across updates
+        run: |
+          # A throwaway signing identity, standing in for the user's Apple identity.
+          cd "$RUNNER_TEMP"
+          /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -keyout k.pem -out c.pem -days 2 -subj "/CN=WDMTG CI Signing" \
+            -addext "keyUsage=critical,digitalSignature" -addext "extendedKeyUsage=critical,codeSigning"
+          /usr/bin/openssl pkcs12 -export -inkey k.pem -in c.pem -out id.p12 -passout pass:ci
+          security create-keychain -p ci ci.keychain
+          security set-keychain-settings ci.keychain
+          security unlock-keychain -p ci ci.keychain
+          security import id.p12 -k ci.keychain -P ci -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k ci ci.keychain >/dev/null
+          security list-keychains -d user -s ci.keychain $(security list-keychains -d user | tr -d '"')
+          cd "$GITHUB_WORKSPACE/desktop"
+          export SIGN_IDENTITY="WDMTG CI Signing" WDMTG_INSTALL_DIR="$RUNNER_TEMP/Apps" WDMTG_NO_LAUNCH=1
+          ./install.sh | tee first.txt
+          grep -q "signed differently" first.txt
+          req1=$(codesign -d -r- "$WDMTG_INSTALL_DIR/WDMTG.app" 2>/dev/null | sed -n 's/^designated => //p')
+          echo "requirement after first install: $req1"
+          # Change the app, as an update would, and install again.
+          echo "// update" >> src/core/util-ci-marker.js
+          ./install.sh | tee second.txt
+          grep -q "permissions carry over" second.txt
+          req2=$(codesign -d -r- "$WDMTG_INSTALL_DIR/WDMTG.app" 2>/dev/null | sed -n 's/^designated => //p')
+          test -n "$req1" && test "$req1" = "$req2"
+          h1=$(codesign -dvvv "$WDMTG_INSTALL_DIR/WDMTG.app" 2>&1 | sed -n 's/^CDHash=//p')
+          echo "same requirement, new build hash $h1"
+          codesign --verify --deep --strict "$WDMTG_INSTALL_DIR/WDMTG.app"
+          rm -f src/core/util-ci-marker.js
+          # And the installed copy really runs and tracks.
+          WDMTG_SMOKE=10000 "$WDMTG_INSTALL_DIR/WDMTG.app/Contents/MacOS/WDMTG" 2>&1 | grep '^SMOKE ' | tee smoke2.log
+          grep -q '"on":true' smoke2.log
       - uses: actions/upload-artifact@v4
         with:
           name: WDMTG-mac
