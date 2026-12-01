@@ -2,12 +2,15 @@ import Foundation
 
 /// The four places time can go, plus the neutral ones the timeline needs.
 enum Bucket: String, Codable, CaseIterable, Identifiable {
-    case money, life, busy, lost, unsorted, away, sleep, untracked
+    case money, life, busy, lost, mixed, unsorted, away, sleep, untracked
 
     var id: String { rawValue }
 
     /// The four a person can choose between.
     static let choices: [Bucket] = [.money, .life, .busy, .lost]
+
+    /// Where an app, site or caller can be sorted. "Mixed" means: it depends on what I was doing.
+    static let sortChoices: [Bucket] = choices + [.mixed]
 
     var title: String {
         switch self {
@@ -15,6 +18,7 @@ enum Bucket: String, Codable, CaseIterable, Identifiable {
         case .life: return "Life"
         case .busy: return "Busywork"
         case .lost: return "Lost"
+        case .mixed: return "Mixed"
         case .unsorted: return "Not sorted yet"
         case .away: return "Off screens"
         case .sleep: return "Asleep"
@@ -26,6 +30,7 @@ enum Bucket: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .money: return "Money"
         case .busy: return "Busywork"
+        case .mixed: return "It depends"
         default: return title
         }
     }

@@ -27,6 +27,7 @@ enum Palette {
         case .life: return dynamic(0xe0a526, 0xc9941a)
         case .busy: return dynamic(0x4c78c8, 0x6c94e6)
         case .lost: return dynamic(0xe5484d, 0xf0666a)
+        case .mixed: return dynamic(0x8d93a6, 0x7b8296)
         case .unsorted: return dynamic(0x9a86c9, 0x9d8bd0)
         case .away: return dynamic(0xcfd7df, 0x3a424e)
         case .sleep: return dynamic(0xe4e9ee, 0x262c35)

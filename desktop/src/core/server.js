@@ -9,7 +9,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import QRCode from 'qrcode';
 import { summarizeDay, summarizeWeek } from './insights.js';
-import { BUCKETS } from './rules.js';
+import { BUCKETS, SORT_BUCKETS } from './rules.js';
 import { dateString, HOUR } from './timeline.js';
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' };
@@ -69,12 +69,16 @@ export function createServer({ engine, uiDir, port = 48321, actions = {}, now = 
     'POST /api/rule': (q, body) => {
       if (typeof body.key !== 'string' || !body.key.includes(':')) throw Object.assign(new Error('bad key'), { status: 400 });
       if (body.bucket === null || body.bucket === 'unsorted') store.clearRule(body.key);
-      else if (BUCKETS.includes(body.bucket)) store.setRule(body.key, body.bucket, null);
+      else if (SORT_BUCKETS.includes(body.bucket)) store.setRule(body.key, body.bucket, null);
       else throw Object.assign(new Error('bad bucket'), { status: 400 });
       return { ok: true };
     },
     'POST /api/manual': (q, body) => {
       const { start, end } = body;
+      if (body.remove === true) {
+        if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) throw Object.assign(new Error('bad entry'), { status: 400 });
+        return { ok: true, removed: store.removeManual(start, end) };
+      }
       const title = typeof body.title === 'string' ? body.title.trim().slice(0, 80) : '';
       if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start || end - start > 24 * HOUR || !title || !BUCKETS.includes(body.bucket)) {
         throw Object.assign(new Error('bad entry'), { status: 400 });

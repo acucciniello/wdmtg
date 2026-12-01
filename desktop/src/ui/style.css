@@ -11,6 +11,7 @@
   --life: #e0a526;
   --busy: #4c78c8;
   --lost: #e5484d;
+  --mixed: #8d93a6;
   --unsorted: #9a86c9;
   --away: #cfd7df;
   --sleep: #e4e9ee;
@@ -32,6 +33,7 @@
     --life: #c9941a;
     --busy: #6c94e6;
     --lost: #f0666a;
+    --mixed: #7b8296;
     --unsorted: #9d8bd0;
     --away: #3a424e;
     --sleep: #262c35;
@@ -78,7 +80,15 @@ main { max-width: 880px; margin: 0 auto; padding: 20px 16px 80px; outline: none;
 .tape { position: relative; height: 54px; border-radius: 8px; overflow: hidden; background: var(--page); }
 .tape i { position: absolute; top: 0; bottom: 0; display: block; border-right: 1px solid var(--panel); }
 .tape i.b-untracked { border: 0; }
+.tape i { cursor: pointer; }
+.tape i.b-untracked { cursor: default; }
 .tape i:hover, .tape i.on { filter: brightness(0.86) saturate(1.15); }
+.tape i.on { outline: 2px solid var(--ink); outline-offset: -2px; z-index: 1; }
+.relabel { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.relabel .q, .gaps .q { font-weight: 600; }
+.relabel .q span { color: var(--ink-3); font-weight: 400; margin-left: 6px; }
+.relabel form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+.relabel input { font: inherit; color: inherit; background: var(--page); border: 1.5px solid var(--line); border-radius: 9px; padding: 5px 10px; width: 220px; max-width: 100%; }
 .tape .now { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--ink); pointer-events: none; }
 .hours { position: relative; height: 20px; margin-top: 4px; font-size: 12px; color: var(--ink-3); }
 .hours span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
@@ -87,7 +97,7 @@ main { max-width: 880px; margin: 0 auto; padding: 20px 16px 80px; outline: none;
 .legend li::before, .dot::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; background: var(--c); vertical-align: -1px; }
 
 .b-money { --c: var(--money); } .b-life { --c: var(--life); } .b-busy { --c: var(--busy); } .b-lost { --c: var(--lost); }
-.b-unsorted { --c: var(--unsorted); } .b-away { --c: var(--away); } .b-sleep { --c: var(--sleep); } .b-untracked { --c: transparent; }
+.b-mixed { --c: var(--mixed); } .b-unsorted { --c: var(--unsorted); } .b-away { --c: var(--away); } .b-sleep { --c: var(--sleep); } .b-untracked { --c: transparent; }
 .tape i, .seg { background: var(--c); }
 
 /* ---------- the split ---------- */

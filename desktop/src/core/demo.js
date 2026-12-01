@@ -51,6 +51,7 @@ const PHONE = {
   lost: [['com.burbn.instagram', 'Instagram'], ['com.zhiliaoapp.musically', 'TikTok'], ['com.google.ios.youtube', 'YouTube'], ['com.atebits.Tweetie2', 'X']],
   busy: [['com.apple.MobileSMS', 'Messages'], ['com.apple.mobilemail', 'Mail'], ['com.tinyspeck.chatlyio', 'Slack']],
   money: [['com.zillow.ZillowMap', 'Zillow'], ['com.kajabi.mobile', 'Kajabi']],
+  mixed: [['com.apple.mobilesafari', 'Safari']],
 };
 const PEOPLE = ['Mike Russo', 'Dana (agent)', 'Chris Lender', 'Mom', '(614) 555-0142', 'Sam Contractor'];
 
@@ -127,7 +128,7 @@ export function seedDemo(store, { days = 8, now = Date.now(), seed = 7 } = {}) {
     // Morning: meant for deals, eaten by email and chat.
     macBlock(at(8, 40), at(12, 20), [['email', 0.3], ['chat', 0.18], ['admin', 0.18], ['deals', 0.13], ['lost', 0.11], ['unsorted', 0.05], ['content', 0.05]]);
     call(at(10, 5), between(9, 26), pick(PEOPLE));
-    phoneBlock(at(12, 30), at(13, 5), ['lost']);
+    phoneBlock(at(12, 30), at(13, 5), ['lost', 'mixed']);
 
     // Afternoon: content, a property visit, more inbox.
     macBlock(at(13, 20), at(14, 50), [['content', 0.36], ['email', 0.24], ['chat', 0.16], ['lost', 0.14], ['unsorted', 0.1]]);
@@ -143,7 +144,7 @@ export function seedDemo(store, { days = 8, now = Date.now(), seed = 7 } = {}) {
     macBlock(at(16, 50), at(17, 45), [['email', 0.3], ['admin', 0.3], ['chat', 0.2], ['lost', 0.2]]);
     call(at(17, 10), between(4, 12), 'Mom');
 
-    phoneBlock(at(18, 40), at(19, 10), ['lost', 'busy']);
+    phoneBlock(at(18, 40), at(19, 10), ['lost', 'busy', 'mixed']);
     if (d % 3 !== 0) macBlock(at(20, 30), at(21, 35), [['email', 0.35], ['admin', 0.35], ['deals', 0.15], ['lost', 0.15]], { pickupEvery: 30 });
     phoneBlock(at(22), at(22, 50), ['lost']);
   }

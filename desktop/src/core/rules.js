@@ -2,11 +2,14 @@
 import { APP_RULES, SITE_RULES, BROWSERS, TITLE_HINTS, IOS_NAMES } from './rules-default.js';
 
 export const BUCKETS = ['money', 'busy', 'life', 'lost'];
+// What you can sort an app, site or person into. "mixed" means: it depends on what I was doing.
+export const SORT_BUCKETS = [...BUCKETS, 'mixed'];
 export const BUCKET_NAMES = {
   money: 'Making money',
   busy: 'Busywork',
   life: 'Life',
   lost: 'Lost',
+  mixed: 'Mixed',
   unsorted: 'Not sorted yet',
   away: 'Off screens',
   sleep: 'Asleep',
@@ -140,8 +143,10 @@ export function classify(seg, userRules) {
       const name = rule ? SITE_NAMES[rule.pattern] || rule.pattern : site.host;
       return out(key, name, 'site', rule);
     }
+    // A browser where we cannot see the page (iPhone Safari, or a Mac without the
+    // permissions) could be anything, so it is never something to sort.
     const name = prettyName(seg.bundle, seg.app);
-    return out('app:' + lc(seg.bundle || seg.app), name, 'app', null);
+    return out('app:' + lc(seg.bundle || seg.app), name, 'app', { bucket: 'mixed', label: 'Page not visible' });
   }
 
   const rule = matchApp(seg.bundle, seg.app);

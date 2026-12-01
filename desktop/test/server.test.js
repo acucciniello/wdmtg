@@ -50,6 +50,11 @@ test('sorting an app and logging off-screen time', async (t) => {
   assert.equal(res.status, 200);
   assert.equal((await s.call('POST', '/api/manual', { start, end: start - 1, title: 'x', bucket: 'money' })).status, 400);
   assert.equal(s.store.range(start, start + 1).filter((x) => x.source === 'manual' && x.title === 'Showing').length, 1);
+  assert.deepEqual(await (await s.call('POST', '/api/manual', { start, end: start + 45 * MIN, remove: true })).json(), { ok: true, removed: 1 });
+  assert.equal(s.store.range(start, start + 1).filter((x) => x.title === 'Showing').length, 0);
+  // "It depends" is a valid way to sort something, but not a valid label for a block of time.
+  assert.equal((await s.call('POST', '/api/rule', { key: 'app:com.apple.notes', bucket: 'mixed' })).status, 200);
+  assert.equal((await s.call('POST', '/api/manual', { start, end: start + MIN, title: 'x', bucket: 'mixed' })).status, 400);
 });
 
 test('phone sync stores drives, logs and places once', async (t) => {

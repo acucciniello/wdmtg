@@ -4,8 +4,8 @@
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const BUCKETS = ['money', 'life', 'busy', 'lost'];
-const NAMES = { money: 'Making money', life: 'Life', busy: 'Busywork', lost: 'Lost', unsorted: 'Not sorted yet', away: 'Off screens', sleep: 'Asleep', untracked: 'Not tracked yet' };
-const SHORT = { money: 'Money', life: 'Life', busy: 'Busywork', lost: 'Lost' };
+const NAMES = { money: 'Making money', life: 'Life', busy: 'Busywork', lost: 'Lost', mixed: 'Mixed', unsorted: 'Not sorted yet', away: 'Off screens', sleep: 'Asleep', untracked: 'Not tracked yet' };
+const SHORT = { money: 'Money', life: 'Life', busy: 'Busywork', lost: 'Lost', mixed: 'It depends' };
 const HELP = {
   money: 'Deals, content, sales calls',
   life: 'Time you chose to enjoy',
@@ -95,7 +95,7 @@ function withTip(el, make) {
 }
 
 // ---------- state ----------
-const state = { view: location.hash === '#setup' ? 'setup' : 'today', date: today(), status: null, open: new Set() };
+const state = { view: location.hash === '#setup' ? 'setup' : 'today', date: today(), status: null, open: new Set(), pick: null };
 const main = document.getElementById('main');
 
 async function setRule(keys, bucket) {
@@ -105,7 +105,7 @@ async function setRule(keys, bucket) {
 
 function picker(key, current) {
   return h('div', { class: 'pick', role: 'group', 'aria-label': 'Where does this belong?' },
-    BUCKETS.map((b) => h('button', { class: `b-${b}`, 'aria-pressed': String(current === b), onclick: () => setRule(key, b) }, SHORT[b])),
+    [...BUCKETS, 'mixed'].map((b) => h('button', { class: `b-${b}`, 'aria-pressed': String(current === b), onclick: () => setRule(key, b) }, SHORT[b])),
     current && current !== 'unsorted' && h('button', { class: 'clear', onclick: () => setRule(key, null) }, 'Reset'));
 }
 
@@ -131,7 +131,9 @@ function tape(d) {
   const pos = (ms) => ((ms - d.from) / span) * 100;
   const bar = h('div', { class: 'tape', role: 'img', 'aria-label': 'Your day from midnight to midnight, coloured by where the time went' });
   for (const r of d.timeline) {
-    const seg = h('i', { class: `b-${r.b}`, style: `left:${pos(r.s)}%;width:${pos(r.e) - pos(r.s)}%` });
+    const picked = state.pick && state.pick.s === r.s && state.pick.e === r.e;
+    const seg = h('i', { class: `b-${r.b}${picked ? ' on' : ''}`, style: `left:${pos(r.s)}%;width:${pos(r.e) - pos(r.s)}%` });
+    if (r.b !== 'untracked') seg.addEventListener('click', () => { state.pick = picked ? null : r; render(); });
     withTip(seg, () => [
       h('b', null, `${clock(r.s)} to ${clock(r.e)}`),
       h('span', { class: `dot b-${r.b}` }, `${NAMES[r.b]}, ${fmt(r.e - r.s)}`),
@@ -142,9 +144,27 @@ function tape(d) {
   if (d.now < d.to) bar.append(h('span', { class: 'now', style: `left:${pos(d.now)}%` }));
   const hours = h('div', { class: 'hours', 'aria-hidden': 'true' },
     [0, 3, 6, 9, 12, 15, 18, 21].map((hr) => h('span', { style: `left:${(hr / 24) * 100}%` }, hr === 0 ? '12am' : hr === 12 ? '12pm' : hr < 12 ? `${hr}am` : `${hr - 12}pm`)));
-  const used = ['money', 'life', 'busy', 'lost', 'unsorted', 'away', 'sleep'].filter((b) => d.totals[b] > 0);
+  const used = ['money', 'life', 'busy', 'lost', 'mixed', 'unsorted', 'away', 'sleep'].filter((b) => d.totals[b] > 0);
+  const pick = state.pick && d.timeline.find((r) => r.s === state.pick.s && r.e === state.pick.e);
   return h('div', { class: 'tape-wrap' }, bar, hours,
-    h('ul', { class: 'legend' }, used.map((b) => h('li', { class: `b-${b}` }, NAMES[b]))));
+    h('ul', { class: 'legend' }, used.map((b) => h('li', { class: `b-${b}` }, NAMES[b]))),
+    pick && h('div', { class: 'relabel' },
+      h('div', { class: 'q' }, `${clock(pick.s)} to ${clock(pick.e)}`, h('span', null, `${fmt(pick.e - pick.s)}, ${pick.b === 'away' || pick.b === 'sleep' ? NAMES[pick.b].toLowerCase() : pick.n.join(', ')}`)),
+      labelForm(pick.s, pick.e, { removable: Boolean(pick.m) })));
+}
+
+/** "What was this really?" for one stretch of time. Overrides whatever was on screen. */
+function labelForm(start, end, { removable = false, placeholder = 'Deal research, showing, gym...' } = {}) {
+  const input = h('input', { type: 'text', placeholder, 'aria-label': 'What were you doing?', maxlength: 60 });
+  const done = () => { state.pick = null; render(); };
+  const save = async (bucket) => {
+    await api('/api/manual', { start, end, title: input.value.trim() || NAMES[bucket], bucket });
+    done();
+  };
+  return h('form', { onsubmit: (e) => e.preventDefault() }, input,
+    h('div', { class: 'pick' },
+      BUCKETS.map((b) => h('button', { type: 'button', class: `b-${b}`, onclick: () => save(b) }, SHORT[b])),
+      removable && h('button', { type: 'button', class: 'clear', onclick: async () => { await api('/api/manual', { start, end, remove: true }); done(); } }, 'Remove my label')));
 }
 
 function split(d, of = 'your day') {
@@ -164,6 +184,7 @@ function devices(d) {
   if (iphone.activeMs) bits.push(h('span', null, 'iPhone: ', h('b', null, fmt(iphone.activeMs)), ` in your hand, picked up ${iphone.pickups} times. `));
   if (calls.ms) bits.push(h('span', null, 'Calls: ', h('b', null, fmt(calls.ms)), ` across ${calls.count}. `));
   if (d.totals.away >= MIN) bits.push(h('span', null, 'Off every screen: ', h('b', null, fmt(d.totals.away)), '. '));
+  if (d.totals.mixed >= MIN) bits.push(h('span', null, 'Mixed: ', h('b', null, fmt(d.totals.mixed)), '. '));
   if (d.totals.unsorted >= MIN) bits.push(h('span', null, 'Not sorted yet: ', h('b', null, fmt(d.totals.unsorted)), '. '));
   return bits.length ? h('p', { class: 'aside' }, bits) : null;
 }
@@ -194,32 +215,27 @@ function rows(items, { max, sortable = true, labels = true } = {}) {
   }));
 }
 
-function gaps(d) {
-  if (!d.gaps?.length) return null;
+function blocks(title, hint, list, placeholder) {
+  if (!list?.length) return null;
   return [
-    h('h2', null, 'Time off every screen', h('small', null, 'Tell me what it was')),
-    h('ul', { class: 'panel leaks gaps' }, d.gaps.map((g) => {
-      const input = h('input', { type: 'text', placeholder: 'Showing, gym, family...', 'aria-label': 'What were you doing?', maxlength: 60 });
-      const save = async (bucket) => {
-        await api('/api/manual', { start: g.start, end: g.end, title: input.value.trim() || NAMES[bucket], bucket });
-        render();
-      };
-      return h('li', null,
-        h('div', { class: 'q' }, `${clock(g.start)} to ${clock(g.end)}`, h('span', null, fmt(g.end - g.start))),
-        h('form', { onsubmit: (e) => e.preventDefault() }, input,
-          h('div', { class: 'pick' }, BUCKETS.map((b) => h('button', { type: 'button', class: `b-${b}`, onclick: () => save(b) }, SHORT[b])))));
-    })),
+    h('h2', null, title, h('small', null, hint)),
+    h('ul', { class: 'panel leaks gaps' }, list.map((g) =>
+      h('li', null,
+        h('div', { class: 'q' }, `${clock(g.start)} to ${clock(g.end)}`, h('span', null, [fmt(g.end - g.start), g.names?.length ? `, ${g.names.join(', ')}` : ''])),
+        labelForm(g.start, g.end, { placeholder })))),
   ];
 }
+
+const gaps = (d) => blocks('Time off every screen', 'Tell me what it was', d.gaps, 'Showing, gym, family...');
 
 // ---------- views ----------
 async function viewToday() {
   const d = await api(`/api/day?date=${state.date}`);
   const isToday = state.date === today();
   return [
-    stepper(longDate(state.date), (n) => { state.date = shift(state.date, n); render(); }, !isToday),
+    stepper(longDate(state.date), (n) => { state.date = shift(state.date, n); state.pick = null; render(); }, !isToday),
     verdict(d),
-    h('p', { class: 'sub' }, d.awakeMs < 5 * MIN ? 'Leave the app running. Your day fills in here as it happens.' : 'Every second of the day, on one line. Hover any block to see what it was.'),
+    h('p', { class: 'sub' }, d.awakeMs < 5 * MIN ? 'Leave the app running. Your day fills in here as it happens.' : 'Every second of the day, on one line. Hover a block to see what it was. Click it to say what it really was.'),
     tape(d),
     split(d),
     devices(d),
@@ -228,12 +244,13 @@ async function viewToday() {
     h('div', { class: 'two' },
       h('div', null, h('h2', null, 'What you spent it on'), d.top.length ? h('div', { class: 'panel' }, rows(d.top.slice(0, 12))) : h('div', { class: 'panel empty' }, 'Nothing yet.')),
       h('div', null, h('h2', null, 'Who you were on the phone with'), d.calls.length ? h('div', { class: 'panel' }, rows(d.calls, { labels: false })) : h('div', { class: 'panel empty' }, isToday ? 'No calls yet today.' : 'No calls that day.'))),
+    blocks('Could have been anything', 'Say what it was, if it matters', d.mixedBlocks, 'Deal research, scrolling, booking a trip...'),
     gaps(d),
   ];
 }
 
 function weekChart(w) {
-  const order = ['money', 'life', 'busy', 'lost', 'unsorted', 'away'];
+  const order = ['money', 'life', 'busy', 'lost', 'mixed', 'unsorted', 'away'];
   const awake = (t) => order.reduce((n, b) => n + t[b], 0);
   const max = Math.max(8 * HOUR, ...w.days.map((d) => awake(d.totals)));
   const top = Math.ceil(max / (4 * HOUR)) * 4 * HOUR;
@@ -277,15 +294,26 @@ async function viewWeek() {
 
 async function viewSort() {
   const w = await api(`/api/week?end=${today()}`);
-  const sorted = w.top.filter((t) => t.bucket !== 'unsorted' && t.kind !== 'manual');
+  const sortable = w.top.filter((t) => t.kind !== 'manual');
+  const depends = sortable.filter((t) => t.bucket === 'mixed');
+  const sorted = sortable.filter((t) => t.bucket !== 'unsorted' && t.bucket !== 'mixed');
+  const where = (it) => {
+    const mac = it.devices?.includes('mac');
+    const phone = it.devices?.includes('iphone');
+    return mac && phone ? ' on Mac and iPhone' : phone ? ' on iPhone' : mac ? ' on Mac' : '';
+  };
   const item = (it) => h('li', { class: `b-${it.bucket}` },
-    h('span', { class: 'name' }, it.name, h('span', { class: 'meta' }, it.kind === 'person' ? 'Phone calls' : it.kind === 'site' ? 'Website' : it.kind === 'place' ? 'Place' : it.kind === 'activity' ? 'Activity' : 'App')),
+    h('span', { class: 'name' }, it.name, h('span', { class: 'meta' }, (it.kind === 'person' ? 'Phone calls' : it.kind === 'site' ? 'Website' : it.kind === 'place' ? 'Place' : it.kind === 'activity' ? 'Activity' : 'App') + where(it))),
     h('span', { class: 'ms' }, fmt(it.ms)),
     picker(it.keys || it.key, it.bucket));
   return [
-    h('p', { class: 'verdict' }, w.unsorted.length ? `${w.unsorted.length} things need a home.` : 'Everything is sorted.'),
-    h('p', { class: 'sub' }, 'One tap each. Ask yourself: did this make money, was it busywork, was it life, or was it lost? Your answer applies to past and future time.'),
+    h('p', { class: 'verdict' }, w.unsorted.length ? `${w.unsorted.length} things need a home.` : 'Nothing left to sort.'),
+    h('p', { class: 'sub' }, 'Only sort what is obvious. If the answer is "it depends on what I was doing", tap It depends and I stop asking. You can label a specific block of time on the Day tab instead.'),
     w.unsorted.length ? h('ul', { class: 'panel rows' }, w.unsorted.map(item)) : null,
+    depends.length ? [
+      h('h2', null, 'It depends', h('small', null, 'Counted as Mixed. Never as lost, never as money')),
+      h('ul', { class: 'panel rows' }, depends.map(item)),
+    ] : null,
     h('h2', null, 'Already sorted', h('small', null, 'Change any guess that is wrong for you')),
     sorted.length ? h('ul', { class: 'panel rows' }, sorted.map(item)) : h('div', { class: 'panel empty' }, 'Nothing here yet.'),
   ];
@@ -420,6 +448,7 @@ async function refreshCount() {
 function go(view) {
   state.view = view;
   state.open.clear();
+  state.pick = null;
   window.scrollTo(0, 0);
   render();
 }
@@ -428,7 +457,7 @@ for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('c
 document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
 setInterval(() => {
   // Keep today fresh, but never while you are typing or picking something.
-  const busy = state.open.size || ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
+  const busy = state.open.size || state.pick || ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
   if (!document.hidden && !busy && (state.view === 'today' || state.view === 'setup')) render();
 }, 60_000);
 render();

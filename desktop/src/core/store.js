@@ -90,6 +90,13 @@ export class Store {
     this.db.prepare('DELETE FROM segments WHERE id = ?').run(id);
   }
 
+  /** Remove labels the user put on a stretch of time (only those fully inside it). */
+  removeManual(from, to) {
+    return Number(
+      this.db.prepare("DELETE FROM segments WHERE source = 'manual' AND start >= ? AND end <= ?").run(Math.round(from), Math.round(to)).changes
+    );
+  }
+
   /** All segments overlapping [from, to). */
   range(from, to) {
     return this._range.all(from, to);

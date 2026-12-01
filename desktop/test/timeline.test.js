@@ -75,3 +75,29 @@ test('buildTimeline covers the whole day exactly once and stops at "now"', () =>
   assert.equal(tl[0].bucket, 'sleep', 'sleep that began before midnight is still seen as sleep');
   for (let i = 1; i < tl.length; i++) assert.equal(tl[i].start, tl[i - 1].end);
 });
+
+test('a browser with no visible page is "mixed": never lost, never something to sort', () => {
+  const phoneSafari = { source: 'iphone', bundle: 'com.apple.mobilesafari' };
+  assert.equal(classify(phoneSafari).bucket, 'mixed');
+  assert.equal(classify(phoneSafari).name, 'Safari');
+  assert.equal(classify({ source: 'mac-history', bundle: 'com.apple.Safari' }).bucket, 'mixed');
+  assert.equal(classify({ source: 'mac', app: 'Google Chrome', bundle: 'com.google.Chrome', title: 'New Tab' }).bucket, 'mixed');
+  // ...but as soon as the page is visible it is sorted by site, as before.
+  assert.equal(classify({ source: 'mac', app: 'Safari', bundle: 'com.apple.Safari', url: 'https://www.zillow.com/' }).bucket, 'money');
+  // and you can still overrule it, or mark anything else as "it depends".
+  assert.equal(classify(phoneSafari, new Map([['app:com.apple.mobilesafari', { bucket: 'lost' }]])).bucket, 'lost');
+  assert.equal(classify({ source: 'mac', app: 'Notes', bundle: 'com.apple.Notes' }, new Map([['app:com.apple.notes', { bucket: 'mixed' }]])).bucket, 'mixed');
+});
+
+test('labelling one block of time overrides whatever was on screen, and can be undone', () => {
+  const store = new Store();
+  store.add({ source: 'iphone', start: at(10), end: at(11), bundle: 'com.apple.mobilesafari' });
+  const before = buildTimeline(store, T, nextDay(T), { now: at(12) });
+  assert.equal(total(before, (x) => x.bucket === 'mixed'), HOUR);
+  store.upsert({ source: 'manual', start: at(10), end: at(10, 40), title: 'Deal research', bucket: 'money', extId: 'manual:x' });
+  const after = buildTimeline(store, T, nextDay(T), { now: at(12) });
+  assert.equal(total(after, (x) => x.bucket === 'money'), 40 * MIN);
+  assert.equal(total(after, (x) => x.bucket === 'mixed'), 20 * MIN);
+  assert.equal(store.removeManual(at(10), at(10, 40)), 1);
+  assert.equal(total(buildTimeline(store, T, nextDay(T), { now: at(12) }), (x) => x.bucket === 'mixed'), HOUR);
+});

@@ -40,13 +40,13 @@ struct DayView: View {
                 }
             }
             .confirmationDialog(sorting?.name ?? "", isPresented: Binding(get: { sorting != nil }, set: { if !$0 { sorting = nil } }), titleVisibility: .visible) {
-                ForEach(Bucket.choices) { bucket in
-                    Button(bucket.title) {
+                ForEach(Bucket.sortChoices) { bucket in
+                    Button(bucket == .mixed ? "It depends" : bucket.title) {
                         if let item = sorting { Task { await model.sort(item, into: bucket) } }
                     }
                 }
             } message: {
-                Text("Where does this belong? Applies to past and future time.")
+                Text("Where does this belong? Applies to past and future time. If it depends on what you were doing, say so and it is counted as Mixed.")
             }
         }
     }
@@ -141,6 +141,7 @@ struct DayView: View {
         if d.iphone.activeMs > 0 { parts.append("iPhone: \(formatDuration(d.iphone.activeMs)) in your hand, picked up \(d.iphone.pickups) times.") }
         if d.calls.ms > 0 { parts.append("Calls: \(formatDuration(d.calls.ms)) across \(d.calls.count).") }
         if day.total(.away) >= 60_000 { parts.append("Off every screen: \(formatDuration(day.total(.away))).") }
+        if day.total(.mixed) >= 60_000 { parts.append("Mixed: \(formatDuration(day.total(.mixed))).") }
         return parts.joined(separator: " ")
     }
 }
@@ -174,7 +175,7 @@ struct TapeView: View {
             .font(.caption2)
             .foregroundStyle(Palette.ink2)
 
-            LegendFlow(buckets: [.money, .life, .busy, .lost, .unsorted, .away, .sleep].filter { summary.total($0) > 0 })
+            LegendFlow(buckets: [.money, .life, .busy, .lost, .mixed, .unsorted, .away, .sleep].filter { summary.total($0) > 0 })
         }
     }
 }

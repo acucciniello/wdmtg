@@ -15,6 +15,8 @@ Tracks every second of your day across your Mac and iPhone, sorts it into four b
 
 The app guesses where each app and site belongs. You fix the guesses with one tap in the **Sort** tab, and the fix applies to your whole history.
 
+Some things cannot be one bucket. Safari on your iPhone could be a deal or a rabbit hole, and Apple does not say which page you were on. Those are counted as **Mixed**: never as lost, never as money. You can mark anything else as "It depends" too. When a specific stretch matters, click that block on the Day tab and say what it really was.
+
 ## What it tracks, and how
 
 | What | How | Needs |
@@ -98,7 +100,7 @@ ios/       SwiftUI app. WDMTG/Core is pure logic, tested with `swift test`.
 ```bash
 cd desktop
 npm install
-npm test         # 39 tests
+npm test         # 41 tests
 npm run demo     # dashboard with sample data at http://127.0.0.1:48321
 npm start        # the real app
 npm run dist     # build the .dmg (on a Mac)

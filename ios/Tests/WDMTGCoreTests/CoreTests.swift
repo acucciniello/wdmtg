@@ -23,6 +23,8 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue((day.timeline ?? []).allSatisfy { known.contains($0.b) })
         XCTAssertTrue(day.top.allSatisfy { !$0.allKeys.isEmpty })
         XCTAssertEqual(Bucket.choices.reduce(0) { $0 + day.share($1) } <= 1.0001, true)
+        XCTAssertGreaterThan(day.total(.mixed), 0, "iPhone Safari time is counted as mixed, not lost")
+        XCTAssertEqual(Bucket.sortChoices.last, .mixed)
     }
 
     func testDecodesAWeek() throws {

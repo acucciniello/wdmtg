@@ -84,17 +84,19 @@ export function compact(timeline, minMs = 30_000) {
   for (const s of timeline) {
     const last = out[out.length - 1];
     const tiny = s.end - s.start < minMs;
-    if (last && (last.b === s.bucket || (tiny && last.e === s.start))) {
+    const manual = s.source === 'manual';
+    if (last && ((last.b === s.bucket && last.m === manual) || (tiny && last.e === s.start))) {
       last.e = s.end;
       if (last.b === s.bucket) last.n.set(s.name, (last.n.get(s.name) || 0) + s.end - s.start);
     } else {
-      out.push({ s: s.start, e: s.end, b: s.bucket, n: new Map([[s.name, s.end - s.start]]) });
+      out.push({ s: s.start, e: s.end, b: s.bucket, m: manual, n: new Map([[s.name, s.end - s.start]]) });
     }
   }
   return out.map((r) => ({
     s: r.s,
     e: r.e,
     b: r.b,
+    ...(r.m ? { m: 1 } : {}), // labelled by hand: the dashboard offers to remove the label
     n: [...r.n.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([name]) => name),
   }));
 }
@@ -104,9 +106,9 @@ export function compact(timeline, minMs = 30_000) {
  * the same window, `days` how many days the window covers (for averages).
  */
 export function analyze(timeline, raw, { from, to, days = 1 } = {}) {
-  const totals = { money: 0, busy: 0, life: 0, lost: 0, unsorted: 0, away: 0, sleep: 0, untracked: 0 };
+  const totals = { money: 0, busy: 0, life: 0, lost: 0, mixed: 0, unsorted: 0, away: 0, sleep: 0, untracked: 0 };
   for (const s of timeline) totals[s.bucket] = (totals[s.bucket] || 0) + s.end - s.start;
-  const awakeMs = totals.money + totals.busy + totals.life + totals.lost + totals.unsorted + totals.away;
+  const awakeMs = totals.money + totals.busy + totals.life + totals.lost + totals.mixed + totals.unsorted + totals.away;
   const real = timeline.filter((s) => s.source !== 'gap');
   const ranked = rank(real);
   const per = days > 1 ? ' a day' : '';
@@ -310,6 +312,13 @@ export function summarizeDay(store, date, { now = Date.now() } = {}) {
     now: end,
     ...analyze(timeline, raw, { from, to: end }),
     timeline: compact(timeline),
+    // The longest "it depends" stretches (a browser, mostly), in case you want to say what they were.
+    mixedBlocks: compact(timeline)
+      .filter((r) => r.b === 'mixed' && r.e - r.s >= 15 * MIN)
+      .sort((a, b) => b.e - b.s - (a.e - a.s))
+      .slice(0, 4)
+      .sort((a, b) => a.s - b.s)
+      .map((r) => ({ start: r.s, end: r.e, names: r.n })),
     // The longest stretches away from every screen, so you can say what they were.
     gaps: timeline
       .filter((s) => s.bucket === 'away' && s.end - s.start >= 20 * MIN)
@@ -335,14 +344,14 @@ export function summarizeWeek(store, endDate, { now = Date.now() } = {}) {
   const raw = store.range(from, end);
   const perDay = days.map((d) => {
     const dEnd = nextDay(d);
-    const totals = { money: 0, busy: 0, life: 0, lost: 0, unsorted: 0, away: 0, sleep: 0, untracked: 0 };
+    const totals = { money: 0, busy: 0, life: 0, lost: 0, mixed: 0, unsorted: 0, away: 0, sleep: 0, untracked: 0 };
     for (const s of timeline) {
       const ms = Math.min(s.end, dEnd) - Math.max(s.start, d);
       if (ms > 0) totals[s.bucket] += ms;
     }
     return { date: dateString(d), totals };
   });
-  const tracked = perDay.filter((d) => d.totals.money + d.totals.busy + d.totals.life + d.totals.lost + d.totals.unsorted > 5 * MIN).length;
+  const tracked = perDay.filter((d) => d.totals.money + d.totals.busy + d.totals.life + d.totals.lost + d.totals.mixed + d.totals.unsorted > 5 * MIN).length;
   return {
     from,
     to,
